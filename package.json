@@ -1,6 +1,6 @@
 {
 	"name": "@aoshizuku/pi-sessions",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"private": false,
 	"type": "module",
 	"description": "Session browser for pi with a preview of each session's last turn: search, resume, rename, move to trash",
