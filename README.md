@@ -14,13 +14,13 @@ pi install ./pi-sessions
 
 | 键 | 作用 |
 |---|---|
-| 直接打字 | 搜索：空格分词、`"..."` 短语，匹配标题、消息正文、cwd |
-| ↑ ↓ / PgUp PgDn / 滚轮 | 选择 |
-| Enter | 恢复会话 |
-| Tab | 当前项目 ⇄ 全部项目 |
-| Ctrl+R | 重命名（复用 pi 的 `app.session.rename` 绑定） |
-| Ctrl+D 连按两次 | 删除，即移入 `<agentDir>/pi-sessions/trash/`（复用 `app.session.delete`；Ctrl+Backspace 同效） |
-| Esc | 有搜索词时清空，否则关闭 |
+| `/` | 搜索：空格分词、`"..."` 短语，匹配标题、消息正文、cwd；`enter` 保留过滤词、`esc` 清空 |
+| `↑ ↓` / `PgUp PgDn` / 滚轮 | 选择 |
+| `enter` | 恢复会话 |
+| `tab` | 当前项目 ⇄ 全部项目 |
+| `r` | 重命名 |
+| `x x`（连按两次） | 删除，即移入 `<agentDir>/pi-sessions/trash/` |
+| `esc` / `q` | `esc` 先清空搜索词再关闭；`q` 直接关闭 |
 
 - 终端不到 80 列时不画预览框，选中行下面显示一行最后的 user 消息。
 - 不能删除当前会话。删除会连同 pi-subagent 的 `subagents/<sessionId>/` 一起移走；回收目录不会自动清空。

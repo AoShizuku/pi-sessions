@@ -18,16 +18,13 @@ const KEYS: Record<string, string> = {
 	"tui.select.up": "\x1b[A",
 	"tui.select.down": "\x1b[B",
 	"tui.select.confirm": "\r",
-	"app.session.delete": "\x04",
-	"app.session.rename": "\x12",
 };
 const keys = { matches: (data: string, id: string) => KEYS[id] === data, getKeys: () => [] } as unknown as KeybindingsManager;
 
 const ESC = "\x1b";
 const DOWN = "\x1b[B";
 const ENTER = "\r";
-const CTRL_D = "\x04";
-const CTRL_R = "\x12";
+const BACKSPACE = "\x7f";
 const TAB = "\t";
 
 const now = Date.now();
@@ -156,19 +153,38 @@ describe("SessionPanel layout", () => {
 });
 
 describe("SessionPanel keys", () => {
-	it("filters as you type; esc clears the query, then closes", async () => {
+	it("enters search with / (or 、), keeps the filter on enter, and clears on esc before closing", async () => {
 		const h = open([a, b], previews);
 		await h.screen();
+		h.panel.handleInput("/");
 		for (const char of "hud") h.panel.handleInput(char);
-		let text = (await h.screen()).join("\n");
-		expect(text).toContain("search hud");
-		expect(text).toContain("设计 pi-hud");
-		expect(text).not.toContain("确认 pi-betterTUI");
-		h.panel.handleInput(ESC);
-		text = (await h.screen()).join("\n");
-		expect(text).toContain("确认 pi-betterTUI");
+		let lines = await h.screen();
+		expect(lines.at(-1)).toContain("search hud");
+		expect(lines.join("\n")).toContain("设计 pi-hud");
+		expect(lines.join("\n")).not.toContain("确认 pi-betterTUI");
+		// Enter keeps the filter and returns to command mode.
+		h.panel.handleInput(ENTER);
 		expect(h.result()).toBe("open");
+		lines = await h.screen();
+		expect(lines.at(-1)).toContain('/ search "hud"');
+		expect(lines.at(-1)).toContain("esc clear");
+		// Esc clears the active filter first; a second esc closes the panel.
 		h.panel.handleInput(ESC);
+		expect((await h.screen()).join("\n")).toContain("确认 pi-betterTUI");
+		expect(h.result()).toBe("open");
+		// Chinese punctuation 、 also opens search; empty backspace leaves search mode.
+		h.panel.handleInput("、");
+		expect((await h.screen()).at(-1)).toContain("search ");
+		h.panel.handleInput(BACKSPACE);
+		expect((await h.screen()).at(-1)).toContain("/ search");
+		h.panel.handleInput(ESC);
+		expect(h.result()).toBeUndefined();
+	});
+
+	it("closes directly on q in command mode", async () => {
+		const h = open([a, b], previews);
+		await h.screen();
+		h.panel.handleInput("q");
 		expect(h.result()).toBeUndefined();
 	});
 
@@ -180,13 +196,13 @@ describe("SessionPanel keys", () => {
 		expect(h.result()).toEqual({ path: "/s/b.jsonl", title: "设计 pi-hud shells 点击方案" });
 	});
 
-	it("deletes only on the second press and drops the row", async () => {
+	it("deletes only on the second x and drops the row", async () => {
 		const h = open([a, b], previews);
 		await h.screen();
-		h.panel.handleInput(CTRL_D);
+		h.panel.handleInput("x");
 		expect(h.removed).toEqual([]);
-		expect((await h.screen()).join("\n")).toContain("again to move");
-		h.panel.handleInput(CTRL_D);
+		expect((await h.screen()).at(-1)).toContain("press x again to move");
+		h.panel.handleInput("x");
 		await flush();
 		expect(h.removed).toEqual(["/s/a.jsonl"]);
 		const text = (await h.screen()).join("\n");
@@ -197,9 +213,10 @@ describe("SessionPanel keys", () => {
 	it("any other key disarms the delete", async () => {
 		const h = open([a, b], previews);
 		await h.screen();
-		h.panel.handleInput(CTRL_D);
 		h.panel.handleInput("x");
-		h.panel.handleInput(CTRL_D);
+		h.panel.handleInput("q");
+		expect(h.result()).toBe("open");
+		h.panel.handleInput("x");
 		await flush();
 		expect(h.removed).toEqual([]);
 	});
@@ -207,17 +224,17 @@ describe("SessionPanel keys", () => {
 	it("refuses to delete the current session", async () => {
 		const h = open([a, b], previews, "/s/a.jsonl");
 		await h.screen();
-		h.panel.handleInput(CTRL_D);
-		h.panel.handleInput(CTRL_D);
+		h.panel.handleInput("x");
+		h.panel.handleInput("x");
 		await flush();
 		expect(h.removed).toEqual([]);
 		expect((await h.screen()).join("\n")).toContain("cannot delete the current session");
 	});
 
-	it("renames through the hint-line input", async () => {
+	it("renames through the hint-line input on r", async () => {
 		const h = open([a, b], previews);
 		await h.screen();
-		h.panel.handleInput(CTRL_R);
+		h.panel.handleInput("r");
 		for (const char of " v2") h.panel.handleInput(char);
 		h.panel.handleInput(ENTER);
 		await flush();

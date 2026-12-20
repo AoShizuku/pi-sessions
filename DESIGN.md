@@ -45,7 +45,7 @@
 
 ```
 ─ «Current»  All ─────────────────────────────────────────────── 18 sessions ─
-search pi-hud▏
+
 ▎确认 pi-betterTUI 圆点字符码位  2h  ╭─ 确认 pi-betterTUI 圆点字符码位 ──── 2h · 83 msgs ─╮
  设计 pi-hud shells 点击方案     1d  │ You  直接提交push吧。                              │
  随便问我三个问题                3d  │                                                    │
@@ -53,7 +53,7 @@ search pi-hud▏
                                      │      本次改动：                                    │
                                      │      - failed 命令改为红色圆点 …                   │
                                      ╰─ …/pi-working/demo-app ────────────────────────────╯
-type to search · ↑↓ select · enter resume · tab scope · ctrl+r rename · ctrl+d delete · esc close
+↑↓ select · enter resume · tab all projects · / search · r rename · x delete · esc close
 ```
 
 - **左栏**：宽度 = 屏宽 35%，夹在 28–40 格之间。行内是标题 + 右对齐的相对时间（`now` / `5m` / `2h` / `3d` / `4mo` / `1y`）。标题取 session name，没有就取第一条 user 消息。当前会话在时间前标 `●`。
@@ -76,19 +76,20 @@ type to search · ↑↓ select · enter resume · tab scope · ctrl+r rename ·
 
 ### 2.3 搜索
 
-打字即搜索。按空白切词，`"..."` 包起来的是整体短语；所有词都要命中（不区分大小写）。匹配范围是标题 + `allMessagesText` + cwd。排序：所有词都命中标题的排前面，其余按最近活动时间。不做 `re:` 正则（内置 `/resume` 有，需要时用内置）。
+默认命令态，按 `/`（静默兼容中文标点 `、`）进入搜索态，提示行原地变成 `search <query>█  enter keep · esc clear`；`enter` 锁定过滤词并退回命令态，`esc` 清空搜索词并退回命令态，空串按 `backspace` 退出搜索态。按空白切词，`"..."` 包起来的是整体短语；所有词都要命中（不区分大小写）。匹配范围是标题 + `allMessagesText` + cwd。排序：所有词都命中标题的排前面，其余按最近活动时间。不做 `re:` 正则（内置 `/resume` 有，需要时用内置）。
 
 ### 2.4 操作
 
 | 操作 | 键 | 行为 |
 |---|---|---|
-| 恢复 | Enter | 关面板后调 `ctx.switchSession(path)`；cwd 不存在时 pi 自己弹选择框（`handleResumeSession` 已处理 `MissingSessionCwdError`）。选中的是当前会话就只提示 |
-| 切范围 | Tab | Current（当前项目，`SessionManager.list(cwd, sessionDir)`）⇄ All（`listAll`）。两个范围各自懒加载、各自缓存 |
-| 重命名 | `app.session.rename`（默认 Ctrl+R） | 提示行变成输入框，Enter 提交、Esc 取消。当前会话走 `pi.setSessionName()`，其他会话走 `SessionManager.open(path).appendSessionInfo(name)`（与内置 picker 相同） |
-| 删除 | `app.session.delete`（默认 Ctrl+D）或 `app.session.deleteNoninvasive`（默认 Ctrl+Backspace），连按两次 | 见 §2.5。拒绝删除当前会话 |
-| 关闭 / 清空搜索 | Esc | 有搜索词时先清空搜索，再按一次关闭 |
+| 恢复 | `enter` | 关面板后调 `ctx.switchSession(path)`；cwd 不存在时 pi 自己弹选择框（`handleResumeSession` 已处理 `MissingSessionCwdError`）。选中的是当前会话就只提示 |
+| 切范围 | `tab` | Current（当前项目，`SessionManager.list(cwd, sessionDir)`）⇄ All（`listAll`）。两个范围各自懒加载、各自缓存 |
+| 搜索 | `/` | 提示行变成搜索输入，`enter` 锁定过滤词退回命令态、`esc` 清空 |
+| 重命名 | `r` | 提示行变成输入框，`enter` 提交、`esc` 取消。当前会话走 `pi.setSessionName()`，其他会话走 `SessionManager.open(path).appendSessionInfo(name)`（与内置 picker 相同） |
+| 删除 | `x x`（连按两次） | 见 §2.5。拒绝删除当前会话 |
+| 清空搜索 / 关闭 | `esc` / `q` | `esc` 在有搜索词时先清空搜索、再按一次关闭；`q` 直接关闭 |
 
-快捷键复用 pi 内置 session picker 的 keybinding id，用户改过绑定也跟着走。
+快捷键对齐 Shizuku 系列所有底部面板的命令态约定（pi-shizuku 的 `design_style.md` §4.5、§6），不再同步 pi 内置 `/resume` 的 `ctrl+d` / `ctrl+r`。
 
 ### 2.5 删除 = 移入回收目录
 

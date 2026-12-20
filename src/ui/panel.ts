@@ -1,5 +1,5 @@
 // The /sessions panel (DESIGN.md §2.1): session list on the left, the selected session's last turn in a box on the
-// right, like /provider's Providers tab. Typing searches; destructive keys need a second press.
+// right, like /provider's Providers tab. Command mode by default (/ to search); destructive keys need a second press.
 
 import type { KeybindingsManager, SessionInfo, Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, Input, matchesKey, type TuiMouseEvent, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
@@ -55,6 +55,7 @@ export class SessionPanel implements Component {
 	private scope: Scope = "current";
 	private readonly scopes = new Map<Scope, ScopeState>();
 	private query = "";
+	private searching = false;
 	private sel = 0;
 	private selPath: string | undefined;
 	private top = 0;
@@ -176,7 +177,7 @@ export class SessionPanel implements Component {
 	}
 
 	render(width: number): string[] {
-		const lines = [this.header(width), this.searchLine(), ...this.body(width), "", this.hint(width)];
+		const lines = [this.header(width), "", ...this.body(width), "", this.hint(width)];
 		return lines.map((line) => truncateToWidth(line, width, ""));
 	}
 
@@ -197,13 +198,6 @@ export class SessionPanel implements Component {
 			right = theme.fg("dim", `${shown} session${total === 1 ? "" : "s"}`);
 		}
 		return titledRule(width, (rule) => theme.fg("borderMuted", rule), left, right);
-	}
-
-	private searchLine(): string {
-		const { theme } = this;
-		const cursor = theme.inverse(" ");
-		if (this.query) return `${theme.fg("dim", "search")} ${this.query}${cursor}`;
-		return `${theme.fg("dim", "search")} ${cursor}${theme.fg("dim", " type to filter by title, messages or cwd")}`;
 	}
 
 	private body(width: number): string[] {
@@ -309,21 +303,24 @@ export class SessionPanel implements Component {
 
 	private hint(width: number): string {
 		const { theme } = this;
-		const key = (id: Parameters<KeybindingsManager["getKeys"]>[0], fallback: string) => this.keys.getKeys(id)[0] ?? fallback;
 		if (this.renaming) {
 			const field = this.renaming.input.render(Math.max(10, width - 31))[0] ?? "";
 			return `${theme.fg("dim", "rename ")}${field}${theme.fg("dim", "  enter save · esc cancel")}`;
 		}
+		if (this.searching) {
+			return `${theme.fg("dim", "search")} ${this.query}${theme.inverse(" ")}${theme.fg("dim", "  enter keep · esc clear")}`;
+		}
 		const items = this.items();
 		const selected = items[this.sel];
 		if (selected && this.confirm.isArmed(selected.path)) {
-			return theme.fg("error", `press ${key("app.session.delete", "ctrl+d")} again to move "${sessionTitle(selected)}" to trash · any other key cancels`);
+			return theme.fg("error", `press x again to move "${sessionTitle(selected)}" to trash · any other key cancels`);
 		}
 		const scope = this.scope === "current" ? "all projects" : "this project";
-		return theme.fg(
-			"dim",
-			`type to search · ↑↓ select · enter resume · tab ${scope} · ${key("app.session.rename", "ctrl+r")} rename · ${key("app.session.delete", "ctrl+d")} delete · esc ${this.query ? "clear" : "close"}`,
-		);
+		const search = this.query ? `/ search "${truncateToWidth(this.query, 24, "…")}"` : "/ search";
+		const parts = ["↑↓ select", "enter resume", `tab ${scope}`, search, "r rename", "x delete", `esc ${this.query ? "clear" : "close"}`];
+		// Narrow: drop keys from the front, so the way out (esc) stays readable.
+		while (parts.length > 1 && visibleWidth(parts.join(" · ")) > width) parts.shift();
+		return theme.fg("dim", parts.join(" · "));
 	}
 
 	// ── input ───────────────────────────────────────────────────────────────
@@ -334,12 +331,17 @@ export class SessionPanel implements Component {
 			this.host.requestRender();
 			return;
 		}
+		if (this.searching) {
+			this.handleSearch(data);
+			return;
+		}
 		const kb = this.keys;
 		const items = this.items();
 		const selected = items[this.sel];
+		const char = printable(data);
 		const isUp = kb.matches(data, "tui.select.up");
 		const isDown = kb.matches(data, "tui.select.down");
-		const isDelete = kb.matches(data, "app.session.delete") || kb.matches(data, "app.session.deleteNoninvasive");
+		const isDelete = char === "x";
 		const wasArmed = this.confirm.cancel();
 		// Armed: only the delete key goes on; every other key only cancels, except moves, which also move.
 		if (wasArmed && !isDelete && !isUp && !isDown) {
@@ -351,6 +353,10 @@ export class SessionPanel implements Component {
 		if (kb.matches(data, "tui.select.cancel")) {
 			if (!this.query) return this.close(undefined);
 			this.setQuery("");
+		} else if (char === "q") {
+			return this.close(undefined);
+		} else if (char === "/" || char === "、") {
+			this.searching = true;
 		} else if (matchesKey(data, "tab")) {
 			this.scope = this.scope === "current" ? "all" : "current";
 			this.top = 0;
@@ -364,14 +370,35 @@ export class SessionPanel implements Component {
 			if (!selected) return;
 			if (samePath(selected.path, this.source.currentPath)) this.setNotice("cannot delete the current session", "error");
 			else if (wasArmed || this.confirm.press(selected.path)) this.remove(selected);
-		} else if (kb.matches(data, "app.session.rename")) {
+		} else if (char === "r") {
 			if (selected) this.startRename(selected);
+		} else {
+			return;
+		}
+		this.host.requestRender();
+	}
+
+	private handleSearch(data: string): void {
+		const kb = this.keys;
+		const items = this.items();
+		const page = Math.max(1, this.bodyHeight() - 1);
+		if (kb.matches(data, "tui.select.cancel")) {
+			this.searching = false;
+			if (this.query) this.setQuery("");
+		} else if (kb.matches(data, "tui.select.confirm")) {
+			this.searching = false;
 		} else if (matchesKey(data, "backspace")) {
 			if (this.query) this.setQuery([...this.query].slice(0, -1).join(""));
-		} else {
+			else this.searching = false;
+		} else if (kb.matches(data, "tui.select.up")) this.select(items, this.sel - 1);
+		else if (kb.matches(data, "tui.select.down")) this.select(items, this.sel + 1);
+		else if (kb.matches(data, "tui.select.pageUp")) this.select(items, this.sel - page);
+		else if (kb.matches(data, "tui.select.pageDown")) this.select(items, this.sel + page);
+		else {
 			const paste = pasted(data);
 			const text = paste !== undefined ? paste.replace(/\s+/g, " ") : printable(data);
 			if (text) this.setQuery(this.query + text);
+			else return;
 		}
 		this.host.requestRender();
 	}
@@ -434,6 +461,7 @@ export class SessionPanel implements Component {
 
 	handleMouse(event: TuiMouseEvent): { handled: true } | undefined {
 		if (event.type !== "wheel" || !event.wheelDelta || this.renaming) return undefined;
+		this.confirm.cancel();
 		const items = this.items();
 		this.select(items, this.sel + event.wheelDelta);
 		this.host.requestRender();
