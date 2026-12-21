@@ -3,6 +3,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Preview } from "../preview.js";
+import { printable } from "./kit.js";
 import { type PanelResult, type SessionActions, SessionPanel, type SessionSource, wrapBlock } from "./panel.js";
 
 const theme = {
@@ -258,5 +259,15 @@ describe("wrapBlock", () => {
 		const cut = wrapBlock("abcdefghij\nnext", 10, 1).map((line) => line.replace(/\x1b\[0m/g, ""));
 		expect(cut).toEqual(["abcdefghi…"]);
 		expect(wrapBlock("x", 10, 0)).toEqual([]);
+	});
+});
+
+describe("printable", () => {
+	it("decodes plain, Kitty CSI-u, and xterm modifyOtherKeys printable characters", () => {
+		expect(printable("a")).toBe("a");
+		expect(printable("\x1b[65;2u")).toBe("A");
+		expect(printable("\x1b[27;2;65~")).toBe("A");
+		expect(printable("\x1b[27;2;34~")).toBe('"');
+		expect(printable("\x1b[27;5;65~")).toBeUndefined();
 	});
 });

@@ -413,8 +413,6 @@ export class SessionPanel implements Component {
 	private startRename(session: SessionInfo): void {
 		const input = new Input();
 		input.setValue(session.name ?? "");
-		// Input has no public cursor setter; start editing at the end of the current name.
-		(input as unknown as { cursor: number }).cursor = (session.name ?? "").length;
 		input.focused = this._focused;
 		this.renaming = { session, input };
 	}
